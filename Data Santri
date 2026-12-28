@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#1b5e20">
+<title>Pendataan Santri v10</title>
+<style>
+  body{font-family:Arial,sans-serif;background:#f0f4f1;margin:0;padding:16px;color:#222}
+  .wrap{max-width:1300px;margin:0 auto;background:#fff;padding:20px;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+  .top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;border-bottom:2px solid #e8f5e9;padding-bottom:12px;margin-bottom:14px}
+  h1{font-size:20px;color:#1b5e20;margin:0}
+  .tabs button{padding:8px 14px;border:1px solid #2e7d32;border-radius:6px;background:#e8f5e9;color:#1b5e20;font-weight:bold;cursor:pointer}
+  .tabs button.active{background:#2e7d32;color:#fff}
+  .page{display:none}.page.active{display:block}
+  .bar{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+  .bar input{padding:8px 10px;border:1px solid #bbb;border-radius:6px;min-width:260px}
+  .btn{padding:8px 12px;border:none;border-radius:6px;font-weight:bold;cursor:pointer;color:#fff}
+  .g{background:#2e7d32}.b{background:#1565c0}.t{background:#00695c}.o{background:#ef6c00}.r{background:#c62828}.p{background:#6a1b9a}
+  .badge{background:#e8f5e9;color:#1b5e20;padding:6px 12px;border-radius:20px;font-weight:bold}
+  .tbl-wrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{border:1px solid #ddd;padding:7px 8px;white-space:nowrap}
+  th{background:#2e7d32;color:#fff}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;background:#f9fbf9;padding:14px;border:1px solid #dcedc8;border-radius:8px}
+  .fg{display:flex;flex-direction:column;gap:4px}.full{grid-column:1/-1}
+  label{font-size:12px;font-weight:bold;color:#1b5e20}
+  input,select{padding:8px;border:1px solid #bbb;border-radius:6px}
+  input[readonly]{background:#eef3ee}
+  .sync-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#f4f8f5;border:1px solid #cfe3d4;padding:10px 12px;border-radius:8px;margin-bottom:12px;font-size:12.5px}
+  .sync-bar input{padding:6px 8px;border:1px solid #bbb;border-radius:6px;min-width:210px}
+  .pill{padding:4px 10px;border-radius:999px;font-weight:bold;font-size:11.5px;background:#e8f5e9;color:#1b5e20}
+  @media(max-width:700px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>Pendataan Santri v10</h1>
+    <div class="tabs">
+      <button id="tabData" class="active" onclick="go('data')">Data Santri</button>
+      <button id="tabTambah" onclick="go('tambah')">Tambah Data</button>
+      <button id="tabAlumni" onclick="go('alumni')">Data Alumni</button>
+      <button class="btn b" onclick="backupJson()">Backup JSON</button>
+      <input type="file" id="jsonIn" accept=".json" style="display:none" onchange="restoreJson(event)">
+      <button class="btn t" onclick="document.getElementById('jsonIn').click()">Restore JSON</button>
+    </div>
+  </div>
+
+  <div id="pageData" class="page active">
+    <div class="sync-bar">
+      <span class="pill" id="syncStatus">Mode: Lokal (Siap Pakai)</span>
+      <input id="sbUrl" placeholder="Supabase URL (opsional)">
+      <input id="sbKey" placeholder="Supabase Anon Key (opsional)">
+      <button class="btn g" type="button" onclick="saveSyncConfig()">Simpan Sync</button>
+      <button class="btn b" type="button" onclick="pullFromCloud()">Tarik Data</button>
+      <button class="btn t" type="button" onclick="pushToCloud()">Kirim Data</button>
+    </div>
+    <div class="bar">
+      <input id="q" placeholder="Cari nama, alias, NIS, NIK, desa..." oninput="render()">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <input type="file" id="csvIn" accept=".csv" style="display:none" onchange="impCsv(event)">
+        <button class="btn b" onclick="document.getElementById('csvIn').click()">Import CSV KSK</button>
+        <button class="btn t" onclick="expCsv()">Export CSV</button>
+        <button class="btn o" onclick="reset10()">Muat 10 Contoh</button>
+        <span class="badge" id="cnt">Total Santri: 10</span>
+      </div>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>No</th><th>Foto</th><th>NIS</th><th>NIK</th><th>Nama</th><th>Alias</th>
+            <th>Tgl Lahir</th><th>L/P</th><th>Usia</th><th>Kamar</th><th>Kelas Formal</th><th>Kelas Diniyah</th>
+            <th>Alamat</th><th>Desa</th><th>Kecamatan</th><th>Kabupaten</th><th>Provinsi</th><th>HP Wali</th><th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="tb"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="pageTambah" class="page">
+    <form id="f" onsubmit="save(event)">
+      <input type="hidden" id="editIdx">
+      <div class="grid">
+        <div class="fg full">
+          <label>Foto Santri (kompresi maks. 480px)</label>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <img id="prev" src="" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid #2e7d32;background:#e8f5e9">
+            <input type="file" id="fotoIn" accept="image/*" onchange="onFoto(event)">
+            <button type="button" class="btn o" onclick="clrFoto()">Hapus Foto</button>
+          </div>
+        </div>
+        <div class="fg"><label>NIS</label><input id="nis" required></div>
+        <div class="fg"><label>NIK (16 Digit)</label><input id="nik" maxlength="16" required oninput="onNik()"><small id="nikSt"></small></div>
+        <div class="fg"><label>Nama Lengkap</label><input id="nama" required></div>
+        <div class="fg"><label>Alias</label><input id="alias"></div>
+        <div class="fg"><label>Jenis Kelamin</label><input id="jk" readonly></div>
+        <div class="fg"><label>Tanggal Lahir</label><input id="tglLahir" readonly></div>
+        <div class="fg"><label>Usia</label><input id="usia" readonly></div>
+        <div class="fg"><label>Kamar</label><select id="kamar" required></select></div>
+        <div class="fg"><label>Kelas Formal</label><select id="kelasFormal"><option value="">-</option><option>5 SD</option><option>6 SD</option><option>1 SMP</option><option>2 SMP</option><option>3 SMP</option><option>1 SMK</option><option>2 SMK</option><option>3 SMK</option></select></div>
+        <div class="fg"><label>Kelas Diniyah</label><select id="kelas" required><option>3 Ibtidaiyah</option><option>4 Ibtidaiyah</option><option>5 Ibtidaiyah</option><option>6 Ibtidaiyah</option><option>1 Tsanawiyah</option><option>2 Tsanawiyah</option><option>3 Tsanawiyah</option><option>Takhossus</option></select></div>
+        <div class="fg"><label>Alamat</label><input id="alamat"></div>
+        <div class="fg"><label>Desa</label><input id="desa"></div>
+        <div class="fg"><label>Kecamatan</label><input id="kecamatan"></div>
+        <div class="fg"><label>Kabupaten</label><input id="kabupaten" readonly></div>
+        <div class="fg"><label>Provinsi</label><input id="provinsi" readonly></div>
+        <div class="fg"><label>No. HP Wali</label><input id="wali"></div>
+      </div>
+      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn g" id="btnSave" type="submit">Simpan Data</button>
+        <button class="btn o" type="button" onclick="clrForm()">Reset Form</button>
+        <button class="btn r" type="button" onclick="go('data')">Batal</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="pageAlumni" class="page">
+    <div class="bar">
+      <input id="qAlumni" placeholder="Cari alumni (nama, NIS, NIK, desa)..." oninput="renderAlumni()">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <button class="btn t" onclick="expAlumniCsv()">Export CSV Alumni</button>
+        <button class="btn p" onclick="resetAlumniTetap()">Tetapkan Alumni Bawaan</button>
+        <span class="badge" id="cntAlumni">Total Alumni: 2</span>
+      </div>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>No</th><th>Foto</th><th>NIS</th><th>NIK</th><th>Nama</th><th>Alias</th>
+            <th>Tgl Lahir</th><th>L/P</th><th>Usia</th><th>Kamar Terakhir</th><th>Kelas Formal</th><th>Kelas Diniyah</th>
+            <th>Alamat</th><th>Desa</th><th>Kecamatan</th><th>Kabupaten</th><th>Provinsi</th><th>HP Wali</th><th>Tgl Alumni</th><th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="tbAlumni"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<script>
+const SAMPLE = [
+  {foto:"",nis:"SNT-001",nik:"3526011505100001",nama:"Ahmad Fauzan",alias:"Fauzan",tglLahir:"15-05-2010",jk:"Laki-laki",usia:"16 th",kamar:"A-01",kelasFormal:"1 SMK",kelas:"1 Tsanawiyah",alamat:"Jl. Halim Perdana Kusuma RT 02 / RW 01",desa:"Bancaran",kecamatan:"Bangkalan",kabupaten:"Kab. Bangkalan",provinsi:"Jawa Timur",wali:"081234567890"},
+  {foto:"",nis:"SNT-002",nik:"3526015208110002",nama:"Siti Aminah",alias:"Mina",tglLahir:"12-08-2011",jk:"Perempuan",usia:"15 th",kamar:"I-01",kelasFormal:"2 SMP",kelas:"6 Ibtidaiyah",alamat:"Dsn. Parseh RT 01 / RW 03",desa:"Sambian",kecamatan:"Konang",kabupaten:"Kab. Bangkalan",provinsi:"Jawa Timur",wali:"085712345678"},
+  {foto:"",nis:"SNT-003",nik:"3526050302090003",nama:"Muhammad Rizki",alias:"Rizki",tglLahir:"03-02-2009",jk:"Laki-laki",usia:"17 th",kamar:"A-02",kelasFormal:"2 SMK",kelas:"2 Tsanawiyah",alamat:"Dsn. Tengah RT 03 / RW 02",desa:"Kokop",kecamatan:"Kokop",kabupaten:"Kab. Bangkalan",provinsi:"Jawa Timur",wali:"081355667788"},
+  {foto:"",nis:"SNT-004",nik:"3526056111120004",nama:"Nurul Hidayah",alias:"Hidayah",tglLahir:"21-11-2012",jk:"Perempuan",usia:"14 th",kamar:"I-02",kelasFormal:"1 SMP",kelas:"5 Ibtidaiyah",alamat:"Dsn. Barat RT 04 / RW 01",desa:"Bandangdajah",kecamatan:"Tanjungbumi",kabupaten:"Kab. Bangkalan",provinsi:"Jawa Timur",wali:"082198765432"},
+  {foto:"",nis:"SNT-005",nik:"3526042709080005",nama:"Abdul Hakim",alias:"Hakim",tglLahir:"27-09-2008",jk:"Laki-laki",usia:"18 th",kamar:"A-03",kelasFormal:"3 SMK",kelas:"3 Tsanawiyah",alamat:"Jl. Raya Kamal RT 01 / RW 02",desa:"Banyuajuh",kecamatan:"Kamal",kabupaten:"Kab. Bangkalan",provinsi:"Jawa Timur",wali:"085233445566"},
+  {foto:"",nis:"SNT-006",nik:"3526044904130006",nama:"Fatimah Zahra",alias:"Zahra",tglLahir:"09-04-2013",jk:"Perempuan",usia:"13 th",kamar:"I-03",kelasFormal:"6 SD",kelas:"4 Ibtidaiyah",alamat:"Dsn. Krajan RT 02 / RW 04",desa:"Socah",kecamatan:"Socah",kabupaten:"Kab. Bangkalan",provinsi:"Jawa Timur",wali:"087811223344"},
+  {foto:"",nis:"SNT-007",nik:"3527031806100007",nama:"Zainal Abidin",alias:"Zainal",tglLahir:"18-06-2010",jk:"Laki-laki",usia:"16 th",kamar:"A-04",kelasFormal:"1 SMK",kelas:"1 Tsanawiyah",alamat:"Jl. Trunojoyo RT 05 / RW 02",desa:"Dalpenang",kecamatan:"Sampang",kabupaten:"Kab. Sampang",provinsi:"Jawa Timur",wali:"081944556677"},
+  {foto:"",nis:"SNT-008",nik:"3527035501140008",nama:"Aisyah Humaira",alias:"Aisyah",tglLahir:"15-01-2014",jk:"Perempuan",usia:"12 th",kamar:"I-04",kelasFormal:"5 SD",kelas:"3 Ibtidaiyah",alamat:"Dsn. Timur RT 01 / RW 01",desa:"Karang Penang",kecamatan:"Karang Penang",kabupaten:"Kab. Sampang",provinsi:"Jawa Timur",wali:"085677889900"},
+  {foto:"",nis:"SNT-009",nik:"3528020710090009",nama:"Hasan Basri",alias:"Hasan",tglLahir:"07-10-2009",jk:"Laki-laki",usia:"17 th",kamar:"A-05",kelasFormal:"2 SMK",kelas:"2 Tsanawiyah",alamat:"Jl. Pahlawan RT 03 / RW 05",desa:"Lawangan Daya",kecamatan:"Pademawu",kabupaten:"Kab. Pamekasan",provinsi:"Jawa Timur",wali:"082311998877"},
+  {foto:"",nis:"SNT-010",nik:"3526016403110010",nama:"Laila Maghfirah",alias:"Laila",tglLahir:"24-03-2011",jk:"Perempuan",usia:"15 th",kamar:"I-05",kelasFormal:"2 SMP",kelas:"Takhossus",alamat:"Dsn. Lebak RT 02 / RW 03",desa:"Arosbaya",kecamatan:"Arosbaya",kabupaten:"Kab. Bangkalan",provinsi:"Jawa Timur",wali:"081766554433"}
+];
+const ALUMNI_TETAP = [
+  {foto:"",nis:"SNT-091",nik:"3526010403050001",nama:"Miftahul Huda",alias:"Huda",tglLahir:"04-03-2005",jk:"Laki-laki",usia:"21 th",kamar:"A-11",kelasFormal:"3 SMK",kelas:"Takhossus",alamat:"Dsn. Parseh RT 02 / RW 01",desa:"Sambian",kecamatan:"Konang",kabupaten:"Kab. Bangkalan",provinsi:"Jawa Timur",wali:"081233441122",status:"Boyong",tglBoyong:"15-06-2025",tglAlumni:"15-06-2025"},
+  {foto:"",nis:"SNT-092",nik:"3526055107060002",nama:"Halimatus Sa'diyah",alias:"Halimah",tglLahir:"11-07-2006",jk:"Perempuan",usia:"20 th",kamar:"I-05",kelasFormal:"3 SMK",kelas:"3 Tsanawiyah",alamat:"Dsn. Tengah RT 01 / RW 02",desa:"Kokop",kecamatan:"Kokop",kabupaten:"Kab. Bangkalan",provinsi:"Jawa Timur",wali:"085799887766",status:"Boyong",tglBoyong:"20-06-2025",tglAlumni:"20-06-2025"}
+];
+const KAMAR_L = Array.from({length:11},(_,i)=>`A-${String(i+1).padStart(2,'0')}`);
+const KAMAR_P = Array.from({length:5},(_,i)=>`I-${String(i+1).padStart(2,'0')}`);
+let fotoData = '';
+let dbKsk = JSON.parse(localStorage.getItem('dbKskSantriV10') || '{}');
+let alumni = JSON.parse(localStorage.getItem('alumniSantriV10') || 'null');
+if (!Array.isArray(alumni) || !alumni.length) alumni = JSON.parse(JSON.stringify(ALUMNI_TETAP));
+let data = JSON.parse(localStorage.getItem('dataSantriV10') || 'null');
+if (!Array.isArray(data) || !data.length) data = JSON.parse(JSON.stringify(SAMPLE));
+
+function fillKamar(jk, sel=''){
+  const list = jk==='P'?KAMAR_P:(jk==='L'?KAMAR_L:[...KAMAR_L,...KAMAR_P]);
+  const el = document.getElementById('kamar');
+  el.innerHTML = '<option value="">-- Pilih --</option>' + list.map(k=>`<option value="${k}">${k}</option>`).join('');
+  if (sel && list.includes(sel)) el.value = sel;
+}
+function parseNik(v){
+  const c = (v||'').replace(/\D/g,'');
+  if (c.length!==16) return {ok:false};
+  let d = parseInt(c.slice(6,8),10), m = parseInt(c.slice(8,10),10), y2 = parseInt(c.slice(10,12),10);
+  const jk = d>40?'P':'L'; if (d>40) d-=40;
+  const y = y2<=28?2000+y2:1900+y2;
+  const now = new Date(); let age = now.getFullYear()-y;
+  if (now.getMonth()+1<m || (now.getMonth()+1===m && now.getDate()<d)) age--;
+  const kab = {'3526':'Kab. Bangkalan','3527':'Kab. Sampang','3528':'Kab. Pamekasan'}[c.slice(0,4)] || 'Jawa Timur';
+  return {ok:true,c,jk,jkText:jk==='P'?'Perempuan':'Laki-laki',tgl:`${String(d).padStart(2,'0')}-${String(m).padStart(2,'0')}-${y}`,usia:`${age} th`,kab,prov:'Jawa Timur'};
+}
+function onNik(){
+  const p = parseNik(document.getElementById('nik').value);
+  const st = document.getElementById('nikSt');
+  if (!p.ok){ st.textContent='NIK belum 16 digit valid'; return; }
+  document.getElementById('jk').value=p.jkText; document.getElementById('tglLahir').value=p.tgl;
+  document.getElementById('usia').value=p.usia; document.getElementById('kabupaten').value=p.kab; document.getElementById('provinsi').value=p.prov;
+  fillKamar(p.jk, document.getElementById('kamar').value);
+  const f = dbKsk[p.c];
+  if (f){ ['nama','alias','alamat','desa','kecamatan','wali','kelasFormal'].forEach(k=>{ if(f[k] && !document.getElementById(k).value) document.getElementById(k).value=f[k]; }); st.textContent='Cocok di DB KSK'; }
+  else st.textContent='NIK valid';
+}
+function onFoto(e){
+  const file = e.target.files[0]; if(!file) return;
+  const r = new FileReader();
+  r.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      const max=480; let w=img.width, h=img.height;
+      if(w>h&&w>max){h=Math.round(h*max/w);w=max}else if(h>max){w=Math.round(w*max/h);h=max}
+      const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+      cv.getContext('2d').drawImage(img,0,0,w,h);
+      fotoData=cv.toDataURL('image/jpeg',0.8); document.getElementById('prev').src=fotoData;
+    };
+    img.src=ev.target.result;
+  };
+  r.readAsDataURL(file);
+}
+function clrFoto(){ fotoData=''; document.getElementById('fotoIn').value=''; document.getElementById('prev').src=''; }
+function save(e){
+  e.preventDefault();
+  const nik = document.getElementById('nik').value.trim();
+  const p = parseNik(nik);
+  const item = {
+    foto:fotoData, nis:document.getElementById('nis').value.trim(), nik,
+    nama:document.getElementById('nama').value.trim(), alias:document.getElementById('alias').value.trim(),
+    tglLahir:p.ok?p.tgl:'', jk:p.ok?p.jkText:'', usia:p.ok?p.usia:'',
+    kamar:document.getElementById('kamar').value, kelasFormal:document.getElementById('kelasFormal').value,
+    kelas:document.getElementById('kelas').value, alamat:document.getElementById('alamat').value.trim(),
+    desa:document.getElementById('desa').value.trim(), kecamatan:document.getElementById('kecamatan').value.trim(),
+    kabupaten:p.ok?p.kab:'', provinsi:p.ok?p.prov:'', wali:document.getElementById('wali').value.trim()
+  };
+  dbKsk[nik]={nama:item.nama,alias:item.alias,alamat:item.alamat,desa:item.desa,kecamatan:item.kecamatan,wali:item.wali,kelasFormal:item.kelasFormal};
+  const idx = document.getElementById('editIdx').value;
+  if(idx==='') data.push(item); else data[Number(idx)]=item;
+  localStorage.setItem('dataSantriV10',JSON.stringify(data));
+  localStorage.setItem('dbKskSantriV10',JSON.stringify(dbKsk));
+  clrForm(); render(); go('data');
+}
+function editRow(i){
+  const s = data[i]; go('tambah');
+  ['nis','nik','nama','alias','kelasFormal','kelas','alamat','desa','kecamatan','wali'].forEach(k=>document.getElementById(k).value=s[k]||'');
+  fotoData=s.foto||''; document.getElementById('prev').src=fotoData;
+  onNik(); fillKamar(s.jk==='Perempuan'?'P':'L', s.kamar);
+  document.getElementById('editIdx').value=String(i); document.getElementById('btnSave').textContent='Update Data';
+}
+function delRow(i){ if(confirm('Hapus '+data[i].nama+'?')){ data.splice(i,1); localStorage.setItem('dataSantriV10',JSON.stringify(data)); render(); } }
+function clrForm(){ document.getElementById('f').reset(); document.getElementById('editIdx').value=''; document.getElementById('btnSave').textContent='Simpan Data'; clrFoto(); fillKamar(''); }
+function reset10(){ data=JSON.parse(JSON.stringify(SAMPLE)); localStorage.setItem('dataSantriV10',JSON.stringify(data)); render(); }
+function go(p){
+  ['data','tambah','alumni'].forEach(k=>{
+    document.getElementById('page'+k[0].toUpperCase()+k.slice(1)).classList.toggle('active',p===k);
+    document.getElementById('tab'+k[0].toUpperCase()+k.slice(1)).classList.toggle('active',p===k);
+  });
+  if(p==='alumni') renderAlumni();
+}
+function impCsv(e){
+  const f=e.target.files[0]; if(!f)return;
+  const r=new FileReader(); r.onload=ev=>{
+    let n=0; ev.target.result.split(/\r?\n/).filter(Boolean).forEach((line,i)=>{
+      const c=line.split(',').map(x=>x.trim().replace(/^"|"$/g,''));
+      if(i===0&&c[0].toLowerCase().includes('nik'))return;
+      const nik=(c[0]||'').replace(/\D/g,'');
+      if(nik.length===16){ dbKsk[nik]={nama:c[1]||'',alias:c[2]||'',alamat:c[3]||'',desa:c[4]||'',kecamatan:c[5]||'',wali:c[6]||'',kelasFormal:c[7]||''}; n++; }
+    });
+    localStorage.setItem('dbKskSantriV10',JSON.stringify(dbKsk));
+    alert('Impor '+n+' NIK'); e.target.value='';
+  }; r.readAsText(f);
+}
+function expCsv(){
+  const cols=['nis','nik','nama','alias','tglLahir','jk','usia','kamar','kelasFormal','kelas','alamat','desa','kecamatan','kabupaten','provinsi','wali'];
+  const csv=[cols.join(','),...data.map(s=>cols.map(c=>'"'+String(s[c]||'').replace(/"/g,'""')+'"').join(','))].join('\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download='data-santri.csv'; a.click();
+}
+function saveAlumniStorage(){ localStorage.setItem('alumniSantriV10',JSON.stringify(alumni)); }
+function boyongSantri(i){
+  const s=data[i]; if(!s) return;
+  if(!confirm(`Boyong santri "${s.nama}" (${s.nis}) dan tetapkan ke daftar Alumni?`)) return;
+  const tgl=new Date().toLocaleDateString('id-ID');
+  alumni.unshift(Object.assign({},s,{status:'Boyong',tglBoyong:tgl,tglAlumni:tgl}));
+  data.splice(i,1);
+  localStorage.setItem('dataSantriV10',JSON.stringify(data));
+  saveAlumniStorage(); render(); renderAlumni();
+}
+function kembalikanSantri(i){
+  const a=alumni[i]; if(!a) return;
+  if(!confirm(`Kembalikan "${a.nama}" ke daftar Santri aktif?`)) return;
+  const copy=Object.assign({},a); delete copy.tglAlumni; delete copy.tglBoyong; delete copy.status;
+  data.push(copy); alumni.splice(i,1);
+  localStorage.setItem('dataSantriV10',JSON.stringify(data));
+  saveAlumniStorage(); render(); renderAlumni();
+}
+function delAlumni(i){ if(confirm(`Hapus permanen data alumni "${alumni[i].nama}"?`)){ alumni.splice(i,1); saveAlumniStorage(); renderAlumni(); } }
+function expAlumniCsv(){
+  const cols=['nis','nik','nama','alias','tglLahir','jk','usia','kamar','kelasFormal','kelas','alamat','desa','kecamatan','kabupaten','provinsi','wali','tglAlumni'];
+  const csv=[cols.join(','),...alumni.map(s=>cols.map(c=>'"'+String(s[c]||'').replace(/"/g,'""')+'"').join(','))].join('\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download='data-alumni.csv'; a.click();
+}
+function resetAlumniTetap(){ alumni=JSON.parse(JSON.stringify(ALUMNI_TETAP)); saveAlumniStorage(); renderAlumni(); }
+function renderAlumni(){
+  const q=(document.getElementById('qAlumni').value||'').toLowerCase();
+  const rows=alumni.filter(s=>JSON.stringify(s).toLowerCase().includes(q));
+  document.getElementById('cntAlumni').textContent='Total Alumni: '+alumni.length;
+  document.getElementById('tbAlumni').innerHTML = rows.length ? rows.map(s=>{
+    const i=alumni.indexOf(s);
+    const img=s.foto?`<img src="${s.foto}" style="width:36px;height:36px;object-fit:cover;border-radius:4px">`:'-';
+    return `<tr><td>${i+1}</td><td>${img}</td><td>${s.nis}</td><td>${s.nik}</td><td><strong>${s.nama}</strong></td><td>${s.alias||'-'}</td><td>${s.tglLahir||'-'}</td><td>${s.jk==='Perempuan'?'P':'L'}</td><td>${s.usia||'-'}</td><td>${s.kamar}</td><td>${s.kelasFormal||'-'}</td><td>${s.kelas||'-'}</td><td>${s.alamat||'-'}</td><td>${s.desa||'-'}</td><td>${s.kecamatan||'-'}</td><td>${s.kabupaten||'-'}</td><td>${s.provinsi||'-'}</td><td>${s.wali||'-'}</td><td>${s.tglAlumni||'-'}</td><td><button class="btn t" onclick="kembalikanSantri(${i})">Aktifkan</button> <button class="btn r" onclick="delAlumni(${i})">Hapus</button></td></tr>`;
+  }).join('') : '<tr><td colspan="20" style="text-align:center;color:#777;padding:16px">Belum ada data alumni.</td></tr>';
+}
+function render(){
+  const q=(document.getElementById('q').value||'').toLowerCase();
+  const rows=data.filter(s=>JSON.stringify(s).toLowerCase().includes(q));
+  document.getElementById('cnt').textContent='Total Santri: '+data.length;
+  document.getElementById('tb').innerHTML = rows.map(s=>{
+    const i=data.indexOf(s);
+    const img=s.foto?`<img src="${s.foto}" style="width:36px;height:36px;object-fit:cover;border-radius:4px">`:'-';
+    return `<tr><td>${i+1}</td><td>${img}</td><td>${s.nis}</td><td>${s.nik}</td><td><strong>${s.nama}</strong></td><td>${s.alias||'-'}</td><td>${s.tglLahir||'-'}</td><td>${s.jk==='Perempuan'?'P':'L'}</td><td>${s.usia||'-'}</td><td>${s.kamar}</td><td>${s.kelasFormal||'-'}</td><td>${s.kelas||'-'}</td><td>${s.alamat||'-'}</td><td>${s.desa||'-'}</td><td>${s.kecamatan||'-'}</td><td>${s.kabupaten||'-'}</td><td>${s.provinsi||'-'}</td><td>${s.wali||'-'}</td><td><button class="btn o" onclick="editRow(${i})">Edit</button> <button class="btn p" onclick="boyongSantri(${i})">Boyong</button> <button class="btn r" onclick="delRow(${i})">Hapus</button></td></tr>`;
+  }).join('');
+}
+function backupJson(){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({version:'v10',dataSantriV10:data,alumniSantriV10:alumni,dbKskSantriV10:dbKsk},null,2)],{type:'application/json'}));
+  a.download='backup-pendataan-santri-v10.json'; a.click();
+}
+function restoreJson(e){
+  const f=e.target.files[0]; if(!f)return;
+  const r=new FileReader(); r.onload=ev=>{
+    try{
+      const p=JSON.parse(ev.target.result);
+      if(Array.isArray(p.dataSantriV10)){data=p.dataSantriV10;localStorage.setItem('dataSantriV10',JSON.stringify(data));}
+      if(Array.isArray(p.alumniSantriV10)){alumni=p.alumniSantriV10;saveAlumniStorage();}
+      if(p.dbKskSantriV10&&typeof p.dbKskSantriV10==='object'){dbKsk=p.dbKskSantriV10;localStorage.setItem('dbKskSantriV10',JSON.stringify(dbKsk));}
+      render(); renderAlumni(); alert('Restore berhasil.');
+    }catch(err){alert('File JSON tidak valid.');}
+    e.target.value='';
+  }; r.readAsText(f);
+}
+const SYNC_CFG_KEY='syncConfigSantriV10';
+function loadSyncConfig(){
+  try{
+    const cfg=JSON.parse(localStorage.getItem(SYNC_CFG_KEY)||'{}');
+    if(cfg.url)document.getElementById('sbUrl').value=cfg.url;
+    if(cfg.key)document.getElementById('sbKey').value=cfg.key;
+    document.getElementById('syncStatus').textContent=(cfg.url&&cfg.key)?'Mode: Online (Supabase)':'Mode: Lokal (Siap Pakai)';
+  }catch(e){}
+}
+function saveSyncConfig(){
+  const url=(document.getElementById('sbUrl').value||'').trim().replace(/\/+$/,'');
+  const key=(document.getElementById('sbKey').value||'').trim();
+  localStorage.setItem(SYNC_CFG_KEY,JSON.stringify({url,key}));
+  document.getElementById('syncStatus').textContent=(url&&key)?'Mode: Online (Supabase)':'Mode: Lokal (Siap Pakai)';
+  alert('Konfigurasi tersimpan.');
+}
+async function pullFromCloud(){
+  const cfg=JSON.parse(localStorage.getItem(SYNC_CFG_KEY)||'{}');
+  if(!cfg.url||!cfg.key)return alert('Isi Supabase URL & Anon Key dulu.');
+  const res=await fetch(`${cfg.url}/rest/v1/pendataan_santri?id=eq.main&select=payload`,{headers:{apikey:cfg.key,Authorization:`Bearer ${cfg.key}`}});
+  const rows=await res.json();
+  if(!rows.length||!rows[0].payload)return alert('Data cloud belum ada.');
+  const p=rows[0].payload;
+  if(Array.isArray(p.dataSantriV10)){data=p.dataSantriV10;localStorage.setItem('dataSantriV10',JSON.stringify(data));}
+  if(Array.isArray(p.alumniSantriV10)){alumni=p.alumniSantriV10;saveAlumniStorage();}
+  if(p.dbKskSantriV10){dbKsk=p.dbKskSantriV10;localStorage.setItem('dbKskSantriV10',JSON.stringify(dbKsk));}
+  render(); renderAlumni(); alert('Data berhasil ditarik.');
+}
+async function pushToCloud(){
+  const cfg=JSON.parse(localStorage.getItem(SYNC_CFG_KEY)||'{}');
+  if(!cfg.url||!cfg.key)return alert('Isi Supabase URL & Anon Key dulu.');
+  const res=await fetch(`${cfg.url}/rest/v1/pendataan_santri`,{
+    method:'POST',
+    headers:{apikey:cfg.key,Authorization:`Bearer ${cfg.key}`,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates'},
+    body:JSON.stringify({id:'main',payload:{dataSantriV10:data,alumniSantriV10:alumni,dbKskSantriV10:dbKsk}})
+  });
+  if(!res.ok)return alert('Gagal kirim data: HTTP '+res.status);
+  alert('Data berhasil dikirim.');
+}
+fillKamar(''); render(); renderAlumni(); loadSyncConfig();
+</script>
+</body>
+</html>
